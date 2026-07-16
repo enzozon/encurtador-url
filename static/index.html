@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Encurtador de URL</title>
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --card: #ffffff;
+    --text: #1a1a1a;
+    --muted: #666;
+    --border: #d8d8dc;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --error: #c53030;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17181c;
+      --card: #232429;
+      --text: #f0f0f0;
+      --muted: #a0a0a8;
+      --border: #3a3b42;
+      --accent: #4f8dff;
+      --accent-hover: #6ea1ff;
+      --error: #ff6b6b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 1rem;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 2rem;
+    width: 100%;
+    max-width: 420px;
+  }
+  h1 { font-size: 1.4rem; margin: 0 0 1.25rem; text-align: center; }
+  label { display: block; font-size: 0.9rem; margin-bottom: 0.4rem; color: var(--muted); }
+  input[type="url"] {
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-size: 1rem;
+  }
+  input[type="url"]:focus, button:focus {
+    outline: 3px solid var(--accent);
+    outline-offset: 1px;
+  }
+  button {
+    margin-top: 1rem;
+    width: 100%;
+    padding: 0.65rem;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: var(--accent-hover); }
+  button:disabled { opacity: 0.6; cursor: not-allowed; }
+  .resultado {
+    margin-top: 1.25rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .resultado.oculto { display: none; }
+  .link-curto { flex: 1; word-break: break-all; user-select: all; }
+  .copiar {
+    margin-top: 0;
+    width: auto;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.9rem;
+  }
+  .erro {
+    margin-top: 1rem;
+    color: var(--error);
+    font-size: 0.9rem;
+  }
+  .erro:empty { display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Encurtador de URL</h1>
+  <form id="form-encurtar">
+    <label for="url">URL a encurtar</label>
+    <input type="url" id="url" name="url" placeholder="https://exemplo.com" required>
+    <button type="submit" id="btn-encurtar">Encurtar</button>
+  </form>
+  <div class="resultado oculto" id="resultado">
+    <span class="link-curto" id="link-curto"></span>
+    <button type="button" class="copiar" id="btn-copiar">Copiar</button>
+  </div>
+  <p class="erro" id="erro"></p>
+</div>
+
+<script>
+  const form = document.getElementById('form-encurtar');
+  const urlInput = document.getElementById('url');
+  const botao = document.getElementById('btn-encurtar');
+  const resultado = document.getElementById('resultado');
+  const linkCurto = document.getElementById('link-curto');
+  const botaoCopiar = document.getElementById('btn-copiar');
+  const erroEl = document.getElementById('erro');
+
+  function limparMensagens() {
+    resultado.classList.add('oculto');
+    linkCurto.textContent = '';
+    erroEl.textContent = '';
+  }
+
+  function mostrarErro(mensagem) {
+    erroEl.textContent = mensagem;
+  }
+
+  function mostrarResultado(curta) {
+    linkCurto.textContent = curta;
+    resultado.classList.remove('oculto');
+    botaoCopiar.textContent = 'Copiar';
+  }
+
+  form.addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    limparMensagens();
+    botao.disabled = true;
+    try {
+      const resposta = await fetch('/encurtar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: urlInput.value })
+      });
+      const dados = await resposta.json();
+      if (!resposta.ok) {
+        mostrarErro(dados.erro || 'Erro ao encurtar a URL.');
+        return;
+      }
+      mostrarResultado(dados.curta);
+    } catch (falha) {
+      mostrarErro('Não foi possível conectar ao servidor.');
+    } finally {
+      botao.disabled = false;
+    }
+  });
+
+  botaoCopiar.addEventListener('click', async () => {
+    const texto = linkCurto.textContent;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(texto);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = texto;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        document.body.removeChild(area);
+      }
+      botaoCopiar.textContent = 'Copiado!';
+      setTimeout(() => { botaoCopiar.textContent = 'Copiar'; }, 2000);
+    } catch (falha) {
+      mostrarErro('Não foi possível copiar o link.');
+    }
+  });
+</script>
+</body>
+</html>
